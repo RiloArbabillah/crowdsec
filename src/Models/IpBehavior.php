@@ -5,7 +5,6 @@ namespace RiloArbabillah\LaravelCrowdSec\Models;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use PDOException;
 use Throwable;
@@ -337,7 +336,7 @@ class IpBehavior extends Model
         $intervals = (int) floor($minutesSinceLastActivity / $decayIntervalMinutes);
         $totalDecay = $decayRate * $intervals;
 
-        $newScore = max(0, $this->threat_score - $totalDecay);
+        $newScore = max(0, (float) $this->threat_score - $totalDecay);
         $this->update(['threat_score' => $newScore]);
 
         return true;
@@ -378,11 +377,18 @@ class IpBehavior extends Model
             return 0;
         }
 
-        return static::query()
+        // threat_score is decimal(5,2)
+        $amount = min($amount, 999.99);
+
+        // Zero the low scores first so the decrement below cannot go negative.
+        $zeroed = static::query()
             ->where('threat_score', '>', 0)
-            ->update([
-                'threat_score' => DB::raw("CASE WHEN threat_score > {$amount} THEN threat_score - {$amount} ELSE 0 END"),
-            ]);
+            ->where('threat_score', '<=', $amount)
+            ->update(['threat_score' => 0]);
+
+        return $zeroed + static::query()
+            ->where('threat_score', '>', $amount)
+            ->decrement('threat_score', $amount);
     }
 
     /**

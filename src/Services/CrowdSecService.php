@@ -1421,7 +1421,7 @@ class CrowdSecService
 
     protected function limitColumn(?string $value): ?string
     {
-        return $value === null ? null : Str::limit($value, 255, '');
+        return $value === null ? null : mb_substr($value, 0, 255);
     }
 
     public function finalizeEvent(

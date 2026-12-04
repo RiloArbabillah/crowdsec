@@ -124,7 +124,6 @@ class CrowdSecCleanup extends Command
             } else {
                 $decayed = IpBehavior::decayAllScores($decayRate);
                 $this->info("Decayed threat score by {$decayRate} for {$decayed} IPs");
-                $totalCleaned += $decayed;
             }
         }
 
