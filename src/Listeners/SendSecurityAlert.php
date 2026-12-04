@@ -27,7 +27,11 @@ class SendSecurityAlert
         // Derive severity from event type
         $scenarios = config('crowdsec-scenarios', []);
         $severity = 'medium';
-        if ($event->eventType && isset($scenarios[$event->eventType]['severity'])) {
+        if (in_array($event->eventType, ['behavior_threshold', 'login_threshold'], true)) {
+            $severity = $scenarios['behavior']['severity'] ?? 'high';
+        } elseif ($event->eventType === 'honeypot_trap') {
+            $severity = 'high';
+        } elseif ($event->eventType && isset($scenarios[$event->eventType]['severity'])) {
             $severity = $scenarios[$event->eventType]['severity'];
         }
 

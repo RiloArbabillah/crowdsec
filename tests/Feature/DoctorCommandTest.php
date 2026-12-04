@@ -2,6 +2,7 @@
 
 namespace RiloArbabillah\LaravelCrowdSec\Tests\Feature;
 
+use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\TestCase;
 use RiloArbabillah\LaravelCrowdSec\CrowdSecServiceProvider;
 
@@ -49,8 +50,17 @@ class DoctorCommandTest extends TestCase
     public function test_doctor_command_checks_database_migrations(): void
     {
         $this->artisan('crowdsec:doctor')
-            ->expectsOutputToContain('4/4 tables found')
+            ->expectsOutputToContain('5/5 tables found')
             ->assertSuccessful();
+    }
+
+    public function test_doctor_command_fails_when_audit_table_is_missing(): void
+    {
+        Schema::drop('crowdsec_audit_logs');
+
+        $this->artisan('crowdsec:doctor')
+            ->expectsOutputToContain('Missing tables: crowdsec_audit_logs')
+            ->run();
     }
 
     public function test_doctor_command_checks_regex_patterns(): void
@@ -227,7 +237,7 @@ class DoctorCommandTest extends TestCase
     public function test_secure_endpoint_defaults_require_authentication(): void
     {
         $this->assertSame(['api', 'auth:sanctum', 'throttle:60,1'], config('crowdsec-scenarios.api.middleware'));
-        $this->assertSame(['web', 'auth'], config('crowdsec-scenarios.metrics.middleware'));
+        $this->assertSame(['web', 'auth', \Illuminate\Auth\Middleware\Authorize::class.':viewCrowdSec'], config('crowdsec-scenarios.metrics.middleware'));
         $this->assertSame(['web', 'auth'], config('crowdsec-scenarios.dashboard.middleware'));
     }
 

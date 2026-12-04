@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Root-level probes were never detected** — `directory_bruteforce` now matches paths such as `/.env`, `/wp-admin`, `/phpmyadmin`, and `/.htaccess` (the path was checked without its leading slash). The scenario now inspects the URL (path and query string) only, so a body field, cookie, or JWT claim such as `backup.sql` no longer blocks the client. The `/telescope`, `/_profiler`, and `/debug/` patterns are removed from the defaults: they are legitimate routes in many Laravel apps and would now block their visitors. A published config keeps its own pattern list, so remove them there too
+- **Threat scores never decayed** — a new hourly `crowdsec:cleanup --decay-scores` task lowers every IP's score by `behavior.threat_score_decay_per_hour` (default 5, `CROWDSEC_THREAT_SCORE_DECAY_PER_HOUR`, `0` disables), so stray 404s spread over days no longer add up to a block
+- **No alerts for honeypot, behavior-threshold, and login-threshold blocks** — these blocks now use `high` / `behavior.severity` instead of falling back to `medium`, which was below the default notification threshold
+- **Security events lost for long User-Agents or paths** — `user_agent` and `request_path` are truncated to 255 characters before insert
+- **Failed GeoIP lookups were cached for 24 hours** — failures are now cached for 5 minutes
+- **Expired blocks counted as active** — the API, dashboard, metrics gauge, and stats exclude blocks past `expires_at` that the daily cleanup has not yet flagged
+- **`crowdsec:export --event-type` skipped multi-threat events** — the filter now matches the type inside a combined `sql_injection, xss` event
+- **Oversized block durations caused a database error** — the API and `crowdsec:block` reject durations above 525600 minutes (1 year)
+- **`unwhitelistIp()` left duplicate rows active** — every active row for the IP is deactivated
+- **`crowdsec:doctor` did not check the `crowdsec_audit_logs` table**
+
+### Changed
+
+- **Metrics endpoint requires the `viewCrowdSec` gate by default** — the default `metrics.middleware` is now `['web', 'auth', Authorize:viewCrowdSec]`, matching the dashboard and API. A custom `metrics.middleware` (signed URL, allowlist) is unaffected
+- **`crowdsec_threats_total` and `crowdsec_blocked_ips_total` are declared as gauges** — both are row counts that retention reduces, which Prometheus misread as counter resets
+
 ## [1.7.1] - 2026-11-12
 
 ### Fixed

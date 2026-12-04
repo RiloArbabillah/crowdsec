@@ -165,10 +165,7 @@ return [
             '/\/wp-config\.php/i',
             '/\/config\.php\.bak/i',
             // Debug endpoints
-            '/\/debug\//i',
             '/\/phpinfo/i',
-            '/\/_profiler/i',
-            '/\/telescope/i',
         ],
         'weight' => 5,
         'block_duration' => 360, // 6 hours
@@ -447,6 +444,9 @@ return [
         'unblock_on_authentication' => false,
         'reset_threat_score_on_authentication' => false,
         'threat_score_threshold' => 50,
+        // Points removed from every IP's threat score each hour by the scheduled
+        // `crowdsec:cleanup --decay-scores`. 0 disables decay.
+        'threat_score_decay_per_hour' => env('CROWDSEC_THREAT_SCORE_DECAY_PER_HOUR', 5),
         'block_duration' => 240, // 4 hours
         'severity' => 'high',
         'description' => 'Suspicious behavior detected',
@@ -580,7 +580,7 @@ return [
     'metrics' => [
         'enabled' => env('CROWDSEC_METRICS_ENABLED', false),
         'path' => 'crowdsec/metrics', // Metrics endpoint URL path
-        'middleware' => ['web', 'auth'], // Override with signed or IP allowlist middleware if needed
+        'middleware' => ['web', 'auth', \Illuminate\Auth\Middleware\Authorize::class.':viewCrowdSec'], // Override with signed or IP allowlist middleware if needed
         'cache_seconds' => env('CROWDSEC_METRICS_CACHE_SECONDS', 15), // 0 disables output caching
     ],
 

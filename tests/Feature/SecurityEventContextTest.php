@@ -295,4 +295,18 @@ class SecurityEventContextTest extends TestCase
         $this->assertStringContainsString('desktop', $html);
         $this->assertStringContainsString('blocked', $html);
     }
+
+    public function test_log_event_truncates_long_user_agent_and_path_columns(): void
+    {
+        $request = Request::create('/'.str_repeat('a', 600), 'GET', [], [], [], [
+            'REMOTE_ADDR' => '203.0.113.9',
+            'HTTP_USER_AGENT' => str_repeat('é', 2000),
+        ]);
+
+        $event = $this->service->logEvent('203.0.113.9', [['type' => 'sql_injection', 'severity' => 'high']], $request);
+        $event = SecurityEvent::findOrFail($event->id);
+
+        $this->assertSame(255, mb_strlen($event->user_agent));
+        $this->assertSame(255, mb_strlen($event->request_path));
+    }
 }

@@ -26,9 +26,19 @@ class GeoIpService
         $providerKey = preg_replace('/[^a-z0-9_-]/', '_', $provider) ?: 'unknown';
         $cacheKey = "crowdsec:geoip:{$providerKey}:{$ip}";
 
-        return Cache::remember($cacheKey, $cacheTtl, function () use ($ip) {
-            return $this->fetchFromProvider($ip);
-        });
+        /** @var array{country: ?string, country_code: ?string, region: ?string, city: ?string, lat: ?float, lon: ?float, asn: ?int, isp: ?string}|null $cached */
+        $cached = Cache::get($cacheKey);
+
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $result = $this->fetchFromProvider($ip);
+
+        // Failures return the empty result: cache them only briefly so the next event can retry.
+        Cache::put($cacheKey, $result, $result === $this->emptyResult() ? 300 : $cacheTtl);
+
+        return $result;
     }
 
     /**

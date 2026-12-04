@@ -295,7 +295,7 @@ return [
 ];
 ```
 
-Scenario mode `enforce` preserves normal scoring and blocking. `monitor` records and dispatches the detection with action `monitored` but does not score or block, while `disabled` omits the scenario entirely. An exclusion rule matches only when every non-empty selector group matches; entries within a group support wildcards and use OR semantics. Exclusions skip only the listed scenarios or dotted body fields. Existing IP blocks and behavior thresholds remain enforced.
+Scenario mode `enforce` preserves normal scoring and blocking. `monitor` records and dispatches the detection with action `monitored` but does not score or block, while `disabled` omits the scenario entirely. An exclusion rule matches only when every non-empty selector group matches; entries within a group support wildcards and use OR semantics. A `route_names` selector needs a resolved route: under global middleware the route is not yet resolved, so a rule with `route_names` never matches there. Use `paths` alone for global middleware. Exclusions skip only the listed scenarios or dotted body fields. Existing IP blocks and behavior thresholds remain enforced.
 
 Request, 404, and login counters use independent fixed windows. Login requests are still inspected by the WAF, but configured secret fields are excluded from body inspection. Query parameters, paths, headers, cookies, uploads, JWT data, and non-secret body fields remain protected.
 
@@ -330,6 +330,7 @@ The `crowdsec.rate` middleware uses Laravel's atomic rate limiter and returns `R
 | `CROWDSEC_BEHAVIOR_RETENTION_DAYS` | `30` | Retention of inactive behavior records |
 | `CROWDSEC_BLOCK_RETENTION_DAYS` | `30` | Retention of inactive (expired or unblocked) block rows |
 | `CROWDSEC_BLOCK_COUNT_RESET_DAYS` | `30` | Reset an IP's block escalation after this many days without a block |
+| `CROWDSEC_THREAT_SCORE_DECAY_PER_HOUR` | `5` | Threat score points removed from every IP each hour; `0` disables decay |
 | `CROWDSEC_AUDIT_ENABLED` | `false` | Record manual block and unblock audit events |
 | `CROWDSEC_AUDIT_RETENTION_DAYS` | `365` | Audit record retention period |
 | `CROWDSEC_DASHBOARD_ENABLED` | `false` | Enable the admin dashboard |
@@ -379,7 +380,7 @@ If the application does not use Sanctum, replace the middleware with an equivale
 
 ### Prometheus metrics
 
-Enable metrics with `CROWDSEC_METRICS_ENABLED=true`. The default path is `/crowdsec/metrics`, protected by `['web', 'auth']`.
+Enable metrics with `CROWDSEC_METRICS_ENABLED=true`. The default path is `/crowdsec/metrics`, protected by `['web', 'auth']` and the `viewCrowdSec` gate.
 
 The response is cached for `metrics.cache_seconds` (default 15) because each scrape aggregates whole tables.
 
@@ -523,6 +524,7 @@ php artisan crowdsec:cleanup --expired
 php artisan crowdsec:cleanup --old-events
 php artisan crowdsec:cleanup --old-behaviors
 php artisan crowdsec:cleanup --audit-logs
+php artisan crowdsec:cleanup --decay-scores
 ```
 
 Selectors only run the cleanups they name:
@@ -531,6 +533,7 @@ Selectors only run the cleanups they name:
 - `--old-events` deletes security events older than `retention.events_days`
 - `--old-behaviors` deletes behavior records inactive for `retention.behavior_days`, and resets the block escalation (`block_count`) of IPs not blocked within `retention.block_count_reset_days`
 - `--audit-logs` deletes audit records older than `CROWDSEC_AUDIT_RETENTION_DAYS`
+- `--decay-scores` lowers every IP's threat score by `CROWDSEC_THREAT_SCORE_DECAY_PER_HOUR` (never below 0). It is not part of the default run, because it must run once per hour
 
 All retention periods default to 30 days. Rows are deleted in batches of 1,000. The `--dry-run` option does not modify data.
 
@@ -553,6 +556,7 @@ The package registers these tasks automatically through Laravel's scheduler, eac
 - Security events past `retention.events_days`: weekly
 - Inactive behavior records past `retention.behavior_days`, and stale block escalation: weekly
 - Audit records past `CROWDSEC_AUDIT_RETENTION_DAYS`: daily (when audit logging is enabled)
+- Threat score decay (`crowdsec:cleanup --decay-scores`): hourly
 - Expired dynamic whitelist entries: daily
 
 The application must still run Laravel's scheduler in production, for example through a cron entry that invokes `php artisan schedule:run` every minute.
@@ -568,6 +572,7 @@ protected function schedule(Schedule $schedule): void
     $schedule->command('crowdsec:cleanup --old-events')->weekly();
     $schedule->command('crowdsec:cleanup --old-behaviors')->weekly();
     $schedule->command('crowdsec:cleanup --audit-logs')->daily();
+    $schedule->command('crowdsec:cleanup --decay-scores')->hourly();
     $schedule->command('crowdsec:whitelist purge-expired')->daily();
 }
 ```

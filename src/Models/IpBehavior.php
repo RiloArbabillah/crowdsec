@@ -336,7 +336,7 @@ class IpBehavior extends Model
         $intervals = (int) floor($minutesSinceLastActivity / $decayIntervalMinutes);
         $totalDecay = $decayRate * $intervals;
 
-        $newScore = max(0, $this->threat_score - $totalDecay);
+        $newScore = max(0, (float) $this->threat_score - $totalDecay);
         $this->update(['threat_score' => $newScore]);
 
         return true;
@@ -361,6 +361,34 @@ class IpBehavior extends Model
         }
 
         return $decayed;
+    }
+
+    /**
+     * Apply one decay step to every IP with a positive threat score using a
+     * single bulk UPDATE. The score never drops below 0 and last_activity is
+     * ignored, so an IP that keeps sending requests still decays.
+     *
+     * @param  float  $amount  Points to subtract; 0 or less is a no-op
+     * @return int Number of rows decayed
+     */
+    public static function decayAllScores(float $amount): int
+    {
+        if ($amount <= 0) {
+            return 0;
+        }
+
+        // threat_score is decimal(5,2)
+        $amount = min($amount, 999.99);
+
+        // Zero the low scores first so the decrement below cannot go negative.
+        $zeroed = static::query()
+            ->where('threat_score', '>', 0)
+            ->where('threat_score', '<=', $amount)
+            ->update(['threat_score' => 0]);
+
+        return $zeroed + static::query()
+            ->where('threat_score', '>', $amount)
+            ->decrement('threat_score', $amount);
     }
 
     /**

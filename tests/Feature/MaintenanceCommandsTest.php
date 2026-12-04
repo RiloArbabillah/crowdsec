@@ -128,7 +128,7 @@ class MaintenanceCommandsTest extends PackageTestCase
         $events = collect($this->app->make(Schedule::class)->events())
             ->filter(fn ($event) => str_contains((string) $event->command, 'crowdsec:'));
 
-        $this->assertCount(5, $events);
+        $this->assertCount(6, $events);
         foreach ($events as $event) {
             $this->assertTrue($event->withoutOverlapping, (string) $event->command);
             $this->assertTrue($event->onOneServer, (string) $event->command);
@@ -163,6 +163,37 @@ class MaintenanceCommandsTest extends PackageTestCase
         $this->assertCount(1, $rows);
         $this->assertSame('10.5.0.1', $rows[0]['ip']);
         $this->assertSame('xss', $rows[0]['event_type']);
+    }
+
+    public function test_export_event_type_matches_multi_threat_events_without_substring_matches(): void
+    {
+        $this->event('10.5.1.1', ['event_type' => 'sql_injection, xss']);
+        $this->event('10.5.1.2', ['event_type' => 'xss, ssrf']);
+        $this->event('10.5.1.3', ['event_type' => 'sql_injection, xss, ssrf']);
+        $this->event('10.5.1.4', ['event_type' => 'xss']);
+        $this->event('10.5.1.5', ['event_type' => 'xss_stored']);
+        $this->event('10.5.1.6', ['event_type' => 'reflected_xss, ssrf']);
+        $this->event('10.5.1.7', ['event_type' => 'sql_injection']);
+
+        $path = tempnam(sys_get_temp_dir(), 'crowdsec-export-');
+        $this->artisan('crowdsec:export', ['--event-type' => 'xss', '--output' => $path])->assertSuccessful();
+        $ips = array_column(json_decode((string) file_get_contents($path), true), 'ip');
+        @unlink($path);
+
+        sort($ips);
+        $this->assertSame(['10.5.1.1', '10.5.1.2', '10.5.1.3', '10.5.1.4'], $ips);
+    }
+
+    public function test_export_event_type_filter_escapes_like_wildcards(): void
+    {
+        $this->event('10.5.2.1', ['event_type' => 'xss']);
+
+        $this->artisan('crowdsec:export', ['--event-type' => '%'])
+            ->expectsOutputToContain('No events found')
+            ->assertSuccessful();
+        $this->artisan('crowdsec:export', ['--event-type' => 'x_s'])
+            ->expectsOutputToContain('No events found')
+            ->assertSuccessful();
     }
 
     public function test_export_streams_valid_json_and_csv_across_batches(): void
@@ -222,6 +253,18 @@ class MaintenanceCommandsTest extends PackageTestCase
         $this->artisan('crowdsec:block', ['ip' => 'not-an-ip'])->assertFailed();
         $this->artisan('crowdsec:block', ['ip' => '10.8.0.2', '--duration' => '0'])->assertFailed();
         $this->assertDatabaseMissing('blocked_ips', ['ip' => '10.8.0.2']);
+    }
+
+    public function test_block_command_rejects_duration_above_one_year(): void
+    {
+        $this->artisan('crowdsec:block', ['ip' => '10.8.0.3', '--duration' => '525601'])
+            ->expectsOutputToContain('525600')
+            ->assertFailed();
+        $this->artisan('crowdsec:block', ['ip' => '10.8.0.3', '--duration' => '99999999999999999999'])->assertFailed();
+        $this->assertDatabaseMissing('blocked_ips', ['ip' => '10.8.0.3']);
+
+        $this->artisan('crowdsec:block', ['ip' => '10.8.0.3', '--duration' => '525600'])->assertSuccessful();
+        $this->assertDatabaseHas('blocked_ips', ['ip' => '10.8.0.3']);
     }
 
     // =========================================================================

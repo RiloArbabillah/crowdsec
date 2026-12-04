@@ -26,7 +26,7 @@ class CrowdSecApiController extends Controller
             'total_events' => SecurityEvent::count(),
             'events_today' => SecurityEvent::where('created_at', '>=', now()->startOfDay())->count(),
             'events_this_week' => SecurityEvent::where('created_at', '>=', now()->startOfWeek())->count(),
-            'active_blocks' => BlockedIp::active()->count(),
+            'active_blocks' => BlockedIp::active()->notExpired()->count(),
             'total_ips_tracked' => IpBehavior::count(),
             'high_threat_ips' => IpBehavior::highThreat()->count(),
         ]);
@@ -83,7 +83,7 @@ class CrowdSecApiController extends Controller
             'ip' => 'nullable|ip',
         ]);
 
-        $query = BlockedIp::active()->orderBy('created_at', 'desc');
+        $query = BlockedIp::active()->notExpired()->orderBy('created_at', 'desc');
 
         if ($ip = $request->query('ip')) {
             $query->where('ip', $ip);
@@ -102,7 +102,7 @@ class CrowdSecApiController extends Controller
         $request->validate([
             'ip' => 'required|ip',
             'reason' => 'required|string|max:255',
-            'duration' => 'nullable|integer|min:1',
+            'duration' => 'nullable|integer|min:1|max:525600',
         ]);
 
         $blocked = $this->service->blockIp(

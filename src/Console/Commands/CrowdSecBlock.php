@@ -14,6 +14,8 @@ class CrowdSecBlock extends Command
 
     protected $description = 'Block an IP address';
 
+    protected const MAX_DURATION_MINUTES = 525600;
+
     public function handle(CrowdSecService $service): int
     {
         $ip = (string) $this->argument('ip');
@@ -26,6 +28,11 @@ class CrowdSecBlock extends Command
         $duration = $this->option('duration');
         if ($duration !== null && (! ctype_digit((string) $duration) || (int) $duration < 1)) {
             $this->error('--duration must be a positive number of minutes');
+
+            return self::FAILURE;
+        }
+        if ($duration !== null && (int) $duration > self::MAX_DURATION_MINUTES) {
+            $this->error('--duration must be at most ' . self::MAX_DURATION_MINUTES . ' minutes (1 year)');
 
             return self::FAILURE;
         }

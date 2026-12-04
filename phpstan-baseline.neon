@@ -145,12 +145,6 @@ parameters:
 			path: src/Listeners/SendSecurityAlert.php
 
 		-
-			message: '#^Binary operation "\-" between float\|string and float results in an error\.$#'
-			identifier: binaryOp.invalid
-			count: 1
-			path: src/Models/IpBehavior.php
-
-		-
 			message: '#^Parameter \#2 \$entries of method RiloArbabillah\\LaravelCrowdSec\\Services\\CrowdSecService\:\:matchesAnyEntry\(\) expects list\<string\>, array\<mixed\> given\.$#'
 			identifier: argument.type
 			count: 2

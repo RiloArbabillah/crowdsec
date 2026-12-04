@@ -194,6 +194,17 @@ class WhitelistManagementTest extends PackageTestCase
         $this->assertFalse($this->service->isWhitelisted('10.5.6.7'));
     }
 
+    public function test_unwhitelist_deactivates_every_duplicate_active_row(): void
+    {
+        WhitelistedIp::create(['ip' => '10.9.9.9', 'is_active' => true]);
+        WhitelistedIp::create(['ip' => '10.9.9.9', 'is_active' => true]);
+
+        $this->assertTrue($this->service->unwhitelistIp('10.9.9.9'));
+
+        $this->assertSame(0, WhitelistedIp::where('ip', '10.9.9.9')->where('is_active', true)->count());
+        $this->assertFalse($this->service->isWhitelisted('10.9.9.9'));
+    }
+
     public function test_is_whitelisted_returns_false_for_expired_entry(): void
     {
         $this->service->whitelistIp('10.0.0.0/8', 'Test', null, new DateTimeImmutable('-1 hour'));
