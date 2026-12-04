@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-04
+
 ### Fixed
 
 - **Root-level probes were never detected** — `directory_bruteforce` now matches paths such as `/.env`, `/wp-admin`, `/phpmyadmin`, and `/.htaccess` (the path was checked without its leading slash). The scenario now inspects the URL (path and query string) only, so a body field, cookie, or JWT claim such as `backup.sql` no longer blocks the client. The `/telescope`, `/_profiler`, and `/debug/` patterns are removed from the defaults: they are legitimate routes in many Laravel apps and would now block their visitors. A published config keeps its own pattern list, so remove them there too
