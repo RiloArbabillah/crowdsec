@@ -585,9 +585,9 @@ class CrowdSecService
             return false;
         }
 
-        // directory_bruteforce probes URL paths only; filenames in bodies, queries and cookies are legitimate.
+        // directory_bruteforce probes the URL (path and query); filenames in bodies and cookies are legitimate.
         if ($scenarioName === 'directory_bruteforce') {
-            return $source === 'path';
+            return in_array($source, ['query', 'path']);
         }
 
         // open_redirect only checks query and path
@@ -832,7 +832,7 @@ class CrowdSecService
                         continue;
                     }
 
-                    // Path-only scenario, never applicable to JWT claims
+                    // URL-only scenario, never applicable to JWT claims
                     if ($scenarioName === 'directory_bruteforce') {
                         continue;
                     }

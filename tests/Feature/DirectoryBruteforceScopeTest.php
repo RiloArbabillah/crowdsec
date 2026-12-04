@@ -75,11 +75,13 @@ class DirectoryBruteforceScopeTest extends PackageTestCase
         $this->assertFalse($this->hasDirectoryBruteforce($request));
     }
 
-    public function test_query_value_is_not_flagged(): void
+    public function test_query_probe_is_still_flagged(): void
     {
-        $request = Request::create('/reports?file=report.sql', 'GET', [], [], [], ['HTTP_USER_AGENT' => 'Mozilla/5.0']);
+        foreach (['/?f=backup.sql', '/index.php?file=/.env'] as $uri) {
+            $request = Request::create($uri, 'GET', [], [], [], ['HTTP_USER_AGENT' => 'Mozilla/5.0']);
 
-        $this->assertFalse($this->hasDirectoryBruteforce($request));
+            $this->assertTrue($this->hasDirectoryBruteforce($request), $uri);
+        }
     }
 
     public function test_cookie_value_is_not_flagged(): void
