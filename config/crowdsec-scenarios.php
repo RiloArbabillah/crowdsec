@@ -165,10 +165,7 @@ return [
             '/\/wp-config\.php/i',
             '/\/config\.php\.bak/i',
             // Debug endpoints
-            '/\/debug\//i',
             '/\/phpinfo/i',
-            '/\/_profiler/i',
-            '/\/telescope/i',
         ],
         'weight' => 5,
         'block_duration' => 360, // 6 hours

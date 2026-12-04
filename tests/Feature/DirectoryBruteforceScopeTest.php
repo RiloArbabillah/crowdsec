@@ -41,7 +41,7 @@ class DirectoryBruteforceScopeTest extends PackageTestCase
             'root wp-admin install' => ['/wp-admin/install.php'],
             'root phpmyadmin' => ['/phpmyadmin/'],
             'root .htaccess' => ['/.htaccess'],
-            'root telescope' => ['/telescope/requests'],
+            'root phpinfo' => ['/phpinfo.php'],
             'nested .env' => ['/app/.env'],
         ];
     }
@@ -68,9 +68,18 @@ class DirectoryBruteforceScopeTest extends PackageTestCase
         $this->assertFalse($this->hasDirectoryBruteforce($request));
     }
 
-    public function test_body_text_mentioning_debug_page_is_not_flagged(): void
+    public function test_legitimate_tooling_routes_are_not_flagged(): void
     {
-        $request = Request::create('/comments', 'POST', ['body' => 'see /debug/ page'], [], [], ['HTTP_USER_AGENT' => 'Mozilla/5.0']);
+        foreach (['/telescope/requests', '/_profiler/abc123', '/debug/routes'] as $path) {
+            $request = Request::create($path, 'GET', [], [], [], ['HTTP_USER_AGENT' => 'Mozilla/5.0']);
+
+            $this->assertFalse($this->hasDirectoryBruteforce($request), $path);
+        }
+    }
+
+    public function test_body_text_mentioning_probe_path_is_not_flagged(): void
+    {
+        $request = Request::create('/comments', 'POST', ['body' => 'see /wp-admin/ page'], [], [], ['HTTP_USER_AGENT' => 'Mozilla/5.0']);
 
         $this->assertFalse($this->hasDirectoryBruteforce($request));
     }
