@@ -433,8 +433,7 @@ class CrowdSecService
 
         // Collect all inputs to check
         $inputsToCheck['query'] = $request->getQueryString() ?? '';
-        // Leading slash so root-level probes (/.env) match the "\/token" patterns.
-        $inputsToCheck['path'] = '/' . ltrim($request->path(), '/');
+        $inputsToCheck['path'] = $request->path();
 
         // Check body data for all mutating methods (not just POST)
         if (in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'])) {
@@ -495,11 +494,13 @@ class CrowdSecService
                 }
 
                 $matched = false;
+                // path() has no leading slash; these patterns need it to match root-level probes (/.env).
+                $prefix = $scenarioName === 'directory_bruteforce' && $source === 'path' ? '/' : '';
 
                 foreach ($config['patterns'] as $pattern) {
                     // Check each decoded version against the pattern
                     foreach ($decodedVersions as $decoded) {
-                        if ($this->safeMatch($pattern, $decoded)) {
+                        if ($this->safeMatch($pattern, $prefix . $decoded)) {
                             $threats[] = [
                                 'type' => $scenarioName,
                                 'source' => $source,
