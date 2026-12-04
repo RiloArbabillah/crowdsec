@@ -288,12 +288,12 @@ class CrowdSecService
         ?int $actorId = null,
         ?string $actorLabel = null,
     ): bool {
-        $entry = WhitelistedIp::where('ip', $ip)->where('is_active', true)->first();
-        if (! $entry) {
+        $entries = WhitelistedIp::where('ip', $ip)->where('is_active', true)->get();
+        if ($entries->isEmpty()) {
             return false;
         }
 
-        $entry->update(['is_active' => false]);
+        $entries->each->update(['is_active' => false]);
         $this->invalidateWhitelistCache();
 
         $this->log('info', 'IP removed from whitelist', ['ip' => $ip]);
@@ -433,7 +433,8 @@ class CrowdSecService
 
         // Collect all inputs to check
         $inputsToCheck['query'] = $request->getQueryString() ?? '';
-        $inputsToCheck['path'] = $request->path();
+        // Leading slash so root-level probes (/.env) match the "\/token" patterns.
+        $inputsToCheck['path'] = '/' . ltrim($request->path(), '/');
 
         // Check body data for all mutating methods (not just POST)
         if (in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'])) {
@@ -582,6 +583,11 @@ class CrowdSecService
         // header-specific scenarios above inspect them.
         if (str_starts_with($source, 'header_')) {
             return false;
+        }
+
+        // directory_bruteforce probes URL paths only; filenames in bodies, queries and cookies are legitimate.
+        if ($scenarioName === 'directory_bruteforce') {
+            return $source === 'path';
         }
 
         // open_redirect only checks query and path
@@ -823,6 +829,11 @@ class CrowdSecService
                         continue;
                     }
                     if (! isset($config['patterns']) || ! is_array($config['patterns'])) {
+                        continue;
+                    }
+
+                    // Path-only scenario, never applicable to JWT claims
+                    if ($scenarioName === 'directory_bruteforce') {
                         continue;
                     }
 
@@ -1398,14 +1409,19 @@ class CrowdSecService
                 'user_agent' => $request->userAgent(),
                 'referer' => $this->eventContext->redactReferer($request->header('Referer')),
             ],
-            'user_agent' => $request->userAgent(),
-            'request_path' => $request->path(),
+            'user_agent' => $this->limitColumn($request->userAgent()),
+            'request_path' => $this->limitColumn($request->path()),
             'matched_patterns' => $this->eventContext->sanitizeThreats($threats, $request),
             'action_taken' => $actionTaken,
             ...$context,
         ]);
 
         return $event;
+    }
+
+    protected function limitColumn(?string $value): ?string
+    {
+        return $value === null ? null : Str::limit($value, 255, '');
     }
 
     public function finalizeEvent(
@@ -1449,7 +1465,7 @@ class CrowdSecService
     public function getStats(): array
     {
         return [
-            'blocked_ips_active' => BlockedIp::active()->count(),
+            'blocked_ips_active' => BlockedIp::active()->notExpired()->count(),
             'blocked_ips_expired' => BlockedIp::expired()->count(),
             'events_today' => SecurityEvent::whereDate('created_at', today())->count(),
             'events_week' => SecurityEvent::where('created_at', '>=', now()->subWeek())->count(),

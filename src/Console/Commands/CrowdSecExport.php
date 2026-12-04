@@ -77,8 +77,16 @@ class CrowdSecExport extends Command
         if ($ip = $this->option('ip')) {
             $query->where('ip', $ip);
         }
-        if ($eventType = $this->option('event-type')) {
-            $query->where('event_type', $eventType);
+        $eventType = $this->option('event-type');
+        if (is_string($eventType) && $eventType !== '') {
+            // Multi-threat events store a ", "-joined list, so match the type as a whole list item.
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $eventType);
+            $query->where(function (Builder $q) use ($eventType, $escaped): void {
+                $q->where('event_type', $eventType)
+                    ->orWhereRaw("event_type LIKE ? ESCAPE '!'", ["{$escaped}, %"])
+                    ->orWhereRaw("event_type LIKE ? ESCAPE '!'", ["%, {$escaped}"])
+                    ->orWhereRaw("event_type LIKE ? ESCAPE '!'", ["%, {$escaped}, %"]);
+            });
         }
 
         if (! (clone $query)->exists()) {

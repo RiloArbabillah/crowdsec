@@ -102,6 +102,56 @@ class SecurityHardeningTest extends PackageTestCase
             ->assertSee(json_encode('/api/crowdsec/whitelist'), false);
     }
 
+    public function test_api_blocked_list_and_stats_exclude_expired_blocks(): void
+    {
+        Gate::define('viewCrowdSec', fn ($user) => true);
+
+        $block = fn (string $ip, $expiresAt) => BlockedIp::create([
+            'ip' => $ip, 'reason' => 'test', 'event_type' => 'manual', 'expires_at' => $expiresAt, 'is_active' => true,
+        ]);
+        $block('10.4.0.1', now()->subMinute());
+        $block('10.4.0.2', now()->addHour());
+        $block('10.4.0.3', null);
+
+        $ips = collect($this->actingAs($this->user())->getJson('/api/crowdsec/blocked')->assertOk()->json('data'))
+            ->pluck('ip')->sort()->values()->all();
+        $this->assertSame(['10.4.0.2', '10.4.0.3'], $ips);
+
+        $this->actingAs($this->user())->getJson('/api/crowdsec/stats')->assertJsonPath('active_blocks', 2);
+    }
+
+    public function test_dashboard_excludes_expired_blocks_from_active_count(): void
+    {
+        Gate::define('viewCrowdSec', fn ($user) => true);
+
+        BlockedIp::create(['ip' => '10.4.1.1', 'reason' => 'test', 'event_type' => 'manual', 'expires_at' => now()->subMinute(), 'is_active' => true]);
+        BlockedIp::create(['ip' => '10.4.1.2', 'reason' => 'test', 'event_type' => 'manual', 'expires_at' => now()->addHour(), 'is_active' => true]);
+
+        $response = $this->actingAs($this->user())->get('/crowdsec')->assertOk();
+
+        $this->assertSame(1, $response->viewData('stats')['active_blocks']);
+        $this->assertSame(['10.4.1.2'], $response->viewData('blockedIps')->pluck('ip')->all());
+    }
+
+    public function test_api_block_rejects_duration_above_one_year(): void
+    {
+        Gate::define('viewCrowdSec', fn ($user) => true);
+        Gate::define('manageCrowdSec', fn ($user) => true);
+
+        $this->actingAs($this->user())
+            ->postJson('/api/crowdsec/block', ['ip' => '10.4.2.1', 'reason' => 'x', 'duration' => 525601])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['duration']);
+        $this->actingAs($this->user())
+            ->postJson('/api/crowdsec/block', ['ip' => '10.4.2.1', 'reason' => 'x', 'duration' => 99999999999999999])
+            ->assertUnprocessable();
+        $this->assertDatabaseMissing('blocked_ips', ['ip' => '10.4.2.1']);
+
+        $this->actingAs($this->user())
+            ->postJson('/api/crowdsec/block', ['ip' => '10.4.2.1', 'reason' => 'x', 'duration' => 525600])
+            ->assertCreated();
+    }
+
     public function test_default_gates_allow_local_environment(): void
     {
         $this->app['env'] = 'local';

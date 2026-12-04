@@ -33,7 +33,7 @@ class CrowdSecStats extends Command
     {
         return [
             'blocked_ips' => [
-                'active' => BlockedIp::active()->count(),
+                'active' => BlockedIp::active()->notExpired()->count(),
                 'expired' => BlockedIp::expired()->count(),
                 'expiring_soon' => BlockedIp::expiringSoon()->count(),
             ],

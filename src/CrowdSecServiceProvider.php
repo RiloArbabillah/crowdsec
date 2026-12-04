@@ -177,6 +177,7 @@ class CrowdSecServiceProvider extends ServiceProvider
      *   $schedule->command('crowdsec:cleanup --old-events')->weekly();
      *   $schedule->command('crowdsec:cleanup --old-behaviors')->weekly();
      *   $schedule->command('crowdsec:cleanup --audit-logs')->daily();
+     *   $schedule->command('crowdsec:cleanup --decay-scores')->hourly();
      */
     protected function registerScheduledCleanup(): void
     {
@@ -208,6 +209,13 @@ class CrowdSecServiceProvider extends ServiceProvider
                 ->withoutOverlapping()
                 ->onOneServer()
                 ->description('CrowdSec: cleanup audit logs past retention');
+
+            // Decay threat scores hourly so stray hits do not accumulate forever
+            $schedule->command('crowdsec:cleanup --decay-scores')
+                ->hourly()
+                ->withoutOverlapping()
+                ->onOneServer()
+                ->description('CrowdSec: decay IP threat scores');
 
             // Purge expired whitelist entries daily
             $schedule->command('crowdsec:whitelist purge-expired')

@@ -38,6 +38,18 @@ class MetricsEndpointTest extends TestCase
         $this->loadMigrationsFrom(__DIR__ . '/../../src/Database/Migrations');
     }
 
+    public function test_metrics_active_gauge_excludes_expired_blocks_but_keeps_permanent(): void
+    {
+        $this->createBlockedIp(['ip' => '5.6.7.1', 'expires_at' => now()->subMinute()]);
+        $this->createBlockedIp(['ip' => '5.6.7.2', 'expires_at' => now()->addHour()]);
+        $this->createBlockedIp(['ip' => '5.6.7.3', 'expires_at' => null]);
+
+        $content = $this->get('/crowdsec/metrics')->getContent();
+
+        $this->assertStringContainsString('crowdsec_blocked_ips_active 2', $content);
+        $this->assertStringContainsString('crowdsec_blocked_ips_total 3', $content);
+    }
+
     public function test_metrics_endpoint_returns_200(): void
     {
         $response = $this->get('/crowdsec/metrics');
@@ -48,7 +60,7 @@ class MetricsEndpointTest extends TestCase
     {
         $config = require __DIR__ . '/../../config/crowdsec-scenarios.php';
 
-        $this->assertSame(['web', 'auth'], $config['metrics']['middleware']);
+        $this->assertSame(['web', 'auth', \Illuminate\Auth\Middleware\Authorize::class.':viewCrowdSec'], $config['metrics']['middleware']);
     }
 
     public function test_metrics_endpoint_returns_openmetrics_content_type(): void
@@ -69,7 +81,7 @@ class MetricsEndpointTest extends TestCase
         $content = $response->getContent();
 
         $this->assertStringContainsString('# HELP crowdsec_threats_total', $content);
-        $this->assertStringContainsString('# TYPE crowdsec_threats_total counter', $content);
+        $this->assertStringContainsString('# TYPE crowdsec_threats_total gauge', $content);
         $this->assertStringContainsString('crowdsec_threats_total{type="sql_injection",severity="critical"} 1', $content);
     }
 
@@ -103,7 +115,7 @@ class MetricsEndpointTest extends TestCase
         $response = $this->get('/crowdsec/metrics');
         $content = $response->getContent();
 
-        $this->assertStringContainsString('# TYPE crowdsec_blocked_ips_total counter', $content);
+        $this->assertStringContainsString('# TYPE crowdsec_blocked_ips_total gauge', $content);
         $this->assertStringContainsString('crowdsec_blocked_ips_total 2', $content);
     }
 

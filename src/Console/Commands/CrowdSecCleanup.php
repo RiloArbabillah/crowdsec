@@ -16,7 +16,8 @@ class CrowdSecCleanup extends Command
                            {--expired : Clean up expired bans only}
                            {--old-events : Clean up old security events only}
                            {--old-behaviors : Clean up old behavior records only}
-                           {--audit-logs : Clean up audit logs past the retention period only}';
+                           {--audit-logs : Clean up audit logs past the retention period only}
+                           {--decay-scores : Apply one hourly threat score decay step (never part of the default run)}';
 
     protected $description = 'Clean up expired bans, old events, and behavior records';
 
@@ -30,11 +31,14 @@ class CrowdSecCleanup extends Command
         $anySpecific = $this->option('expired')
             || $this->option('old-events')
             || $this->option('old-behaviors')
-            || $this->option('audit-logs');
+            || $this->option('audit-logs')
+            || $this->option('decay-scores');
 
         $cleanupExpired = ! $anySpecific || $this->option('expired');
         $cleanupEvents = ! $anySpecific || $this->option('old-events');
         $cleanupBehaviors = ! $anySpecific || $this->option('old-behaviors');
+        // Decay must run exactly once per hour, so it is only ever opt-in.
+        $decayScores = (bool) $this->option('decay-scores');
         $cleanupAuditLogs = (! $anySpecific || $this->option('audit-logs')) && $this->shouldCleanupAuditLogs();
 
         $totalCleaned = 0;
@@ -106,6 +110,21 @@ class CrowdSecCleanup extends Command
                 $deleted = $this->deleteInChunks($oldAuditLogs);
                 $this->info("Deleted {$deleted} audit log records older than {$retentionDays} days");
                 $totalCleaned += $deleted;
+            }
+        }
+
+        // Decay every IP's threat score by one step
+        if ($decayScores) {
+            $decayRate = (float) config('crowdsec-scenarios.behavior.threat_score_decay_per_hour', 5);
+
+            if ($decayRate <= 0) {
+                $this->info('Threat score decay is disabled (threat_score_decay_per_hour is 0)');
+            } elseif ($dryRun) {
+                $this->info("[DRY RUN] Would decay threat score by {$decayRate} for " . IpBehavior::where('threat_score', '>', 0)->count() . ' IPs');
+            } else {
+                $decayed = IpBehavior::decayAllScores($decayRate);
+                $this->info("Decayed threat score by {$decayRate} for {$decayed} IPs");
+                $totalCleaned += $decayed;
             }
         }
 

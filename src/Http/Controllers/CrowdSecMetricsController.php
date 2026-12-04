@@ -36,9 +36,9 @@ class CrowdSecMetricsController extends Controller
     {
         $lines = [];
 
-        // -- threats_total (counter) --
+        // -- threats_total (gauge: rows are purged by retention) --
         $lines[] = '# HELP crowdsec_threats_total Total number of threats detected';
-        $lines[] = '# TYPE crowdsec_threats_total counter';
+        $lines[] = '# TYPE crowdsec_threats_total gauge';
 
         $threatsByType = SecurityEvent::query()
             ->selectRaw("event_type, severity, count(*) as total")
@@ -56,12 +56,12 @@ class CrowdSecMetricsController extends Controller
         $lines[] = '';
         $lines[] = '# HELP crowdsec_blocked_ips_active Number of currently active blocked IPs';
         $lines[] = '# TYPE crowdsec_blocked_ips_active gauge';
-        $lines[] = 'crowdsec_blocked_ips_active ' . BlockedIp::active()->count();
+        $lines[] = 'crowdsec_blocked_ips_active ' . BlockedIp::active()->notExpired()->count();
 
-        // -- blocked_ips_total (counter) --
+        // -- blocked_ips_total (gauge: rows are purged by cleanup) --
         $lines[] = '';
         $lines[] = '# HELP crowdsec_blocked_ips_total Total number of IPs ever blocked';
-        $lines[] = '# TYPE crowdsec_blocked_ips_total counter';
+        $lines[] = '# TYPE crowdsec_blocked_ips_total gauge';
         $lines[] = 'crowdsec_blocked_ips_total ' . BlockedIp::count();
 
         // -- tracked_ips (gauge) --

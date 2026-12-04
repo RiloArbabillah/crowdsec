@@ -81,7 +81,7 @@ class CrowdSecDoctor extends Command
 
     protected function checkDatabaseMigrations(): void
     {
-        $tables = ['blocked_ips', 'ip_behaviors', 'security_events', 'whitelisted_ips'];
+        $tables = ['blocked_ips', 'ip_behaviors', 'security_events', 'whitelisted_ips', 'crowdsec_audit_logs'];
         $found = 0;
 
         foreach ($tables as $table) {

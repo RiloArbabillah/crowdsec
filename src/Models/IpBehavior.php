@@ -5,6 +5,7 @@ namespace RiloArbabillah\LaravelCrowdSec\Models;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use PDOException;
 use Throwable;
@@ -361,6 +362,27 @@ class IpBehavior extends Model
         }
 
         return $decayed;
+    }
+
+    /**
+     * Apply one decay step to every IP with a positive threat score using a
+     * single bulk UPDATE. The score never drops below 0 and last_activity is
+     * ignored, so an IP that keeps sending requests still decays.
+     *
+     * @param  float  $amount  Points to subtract; 0 or less is a no-op
+     * @return int Number of rows decayed
+     */
+    public static function decayAllScores(float $amount): int
+    {
+        if ($amount <= 0) {
+            return 0;
+        }
+
+        return static::query()
+            ->where('threat_score', '>', 0)
+            ->update([
+                'threat_score' => DB::raw("CASE WHEN threat_score > {$amount} THEN threat_score - {$amount} ELSE 0 END"),
+            ]);
     }
 
     /**
